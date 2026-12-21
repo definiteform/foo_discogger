@@ -16,6 +16,7 @@
 #define SKIP_RELEASE_DLG_MATCHED               1 << 0
 #define SKIP_RELEASE_DLG_IDED                  1 << 1
 #define SKIP_PREVIEW_DLG                       1 << 2
+#define SKIP_RELEASE_DLG_VA_AUTO_LOAD          1 << 3 // MoR build: missing upstream, next free bit
 #define SKIP_BRAINZ_ID_FETCH                   1 << 5
 
 //CFG_ON_INIT_QUERY_FLAG/on_init_query

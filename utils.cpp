@@ -1409,3 +1409,12 @@ extern bool sanitaze_track_title(pfc::string8& out) {
 
 	return true;
 }
+// MoR build: restored from upstream commit 9f9a2ca^ (removed there but still used)
+extern bool is_multivalue_meta(const pfc::string& field) {
+	std::vector<pfc::string8> vmultis;
+	split(CONF.multivalue_fields, ";", 0, vmultis);
+	auto found_it = std::find_if(vmultis.begin(), vmultis.end(), [&](const pfc::string8 & e) {
+		return pfc::stringLite::g_equalsCaseInsensitive(e, field);
+	});
+	return found_it != std::end(vmultis);
+}

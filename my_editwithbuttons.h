@@ -34,11 +34,21 @@ public:
 		if (IsKeyPressed(VK_TAB)) {
 			PostMessage(EM_SETSEL, 0, -1);
 		}
+		conditioned_invalidate();
 	}
 
 	void OnKillFocus(HWND hWnd)
 	{
 		DefWindowProc();
+		conditioned_invalidate();
+	}
+
+	// MoR build: RECONSTRUCTED. Called by the Find Release dialog since 2026-07-26
+	// with a condition that is true only under Wine's light theme, where the box
+	// can be left stale; then the box is redrawn when it gains or loses focus.
+	void SetConditionedInvalidation(std::function<bool()> stdf_cond) { m_stdf_conditioned_invalidation = stdf_cond; }
+	void conditioned_invalidate() {
+		if (m_stdf_conditioned_invalidation && m_stdf_conditioned_invalidation() && m_hWnd) Invalidate();
 	}
 
 	void SetHistoryHandler(std::function<bool(HWND, wchar_t* wchart)> stdf_call_history) {
@@ -109,6 +119,7 @@ public:
 protected:
 
 	std::function<bool(HWND, wchar_t* wstr)> m_stdf_call_history;
+	std::function<bool()> m_stdf_conditioned_invalidation; // MoR build
 
 };
 

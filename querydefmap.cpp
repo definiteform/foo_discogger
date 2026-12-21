@@ -98,7 +98,7 @@ namespace search_query {
 
 			}
 		}
-		out = { sanitized, scaped };
+		out = { sanitized.c_str(), scaped.c_str() }; // MoR build: explicit conversion
 		return sanitized.get_length();
 	}
 

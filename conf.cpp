@@ -1606,3 +1606,10 @@ bool CConf::awt_set_alt_mode(bool benabled) {
 	}
 	return bchanged || bfirst_run;
 }
+
+// MoR build: RECONSTRUCTED. Declared and used since 2026-07-25, never written. The
+// call site in find_release_dialog.cpp carries the rule as a comment:
+// "ol::full_cache() && conf.auto_rel_load_on_select".
+bool CConf::auto_load_releases_on_select_ready() const {
+	return ol::full_cache() && auto_rel_load_on_select;
+}

@@ -13,6 +13,7 @@ const size_t kPretags = 4;
 //todo: move to db
 
 static tag_mapping_entry default_tag_mappings[] = {
+	// MoR build: the fields Master of Record reads are on, and members have/want are no longer swapped
 	// tagname | write | update | freezewrite | freezeupdate | freeztagname | formattingstring
 	{pfc::guid_null,"ARTIST", true, false, false, false, false, "$joinnames(%<ARTISTS_NAME>%,%<ARTISTS_JOIN>%)"},
 	{pfc::guid_null,"TITLE", true, false, false, false, false, "%TRACK_TITLE%"},
@@ -35,42 +36,42 @@ static tag_mapping_entry default_tag_mappings[] = {
 	{TAG_GUID_MASTER_RELEASE_ID,TAG_MASTER_RELEASE_ID, true, false, false, false, true, "%MASTER_RELEASE_ID%"},
 	{TAG_GUID_ARTIST_ID,TAG_ARTIST_ID, true, false, false, false, true, "%<ARTISTS_ID>%"},
 	{TAG_GUID_LABEL_ID,TAG_LABEL_ID, true, false, false, false, true, "$unique(%<RELEASE_LABELS_ID>%)"},
-	{pfc::guid_null,"DISCOGS_FORMAT", false, false, false, false, false, "$zip2($multi_if($multi_greater(%<RELEASE_FORMATS_QUANTITY>%,1),$zip(%<RELEASE_FORMATS_QUANTITY>%,' x '),),%<RELEASE_FORMATS_NAME>%,$multi_if($put(D,$join(%<<RELEASE_FORMATS_DESCRIPTIONS>>%)),', ',),$get(D),$multi_if($put(T,%<RELEASE_FORMATS_TEXT>%),', ',),$multi_if2($get(T),))"},
+	{pfc::guid_null,"DISCOGS_FORMAT", true, false, false, false, false, "$zip2($multi_if($multi_greater(%<RELEASE_FORMATS_QUANTITY>%,1),$zip(%<RELEASE_FORMATS_QUANTITY>%,' x '),),%<RELEASE_FORMATS_NAME>%,$multi_if($put(D,$join(%<<RELEASE_FORMATS_DESCRIPTIONS>>%)),', ',),$get(D),$multi_if($put(T,%<RELEASE_FORMATS_TEXT>%),', ',),$multi_if2($get(T),))"},
 	{pfc::guid_null,"DISCOGS_RELEASED", true, false, false, false, false, "%RELEASE_DATE_RAW%"},
 	{pfc::guid_null,"DISCOGS_MASTER_RELEASE_YEAR", true, false, false, false, false, "%MASTER_RELEASE_YEAR%"},
 	{pfc::guid_null,"DISCOGS_RELEASE_YEAR", true, false, false, false, false, "%RELEASE_YEAR%"/*"$if2(%MASTER_RELEASE_YEAR%,%RELEASE_YEAR%)"*/},
 	{pfc::guid_null,"DISCOGS_RELEASE_MONTH", true, false, false, false, false, "%RELEASE_MONTH%"},
-	{pfc::guid_null,"DISCOGS_RELEASE_DAY", false, false, false, false, false, "%RELEASE_DAY%"},
-	{pfc::guid_null,"DISCOGS_SERIES", false, false, false, false, false, "%<RELEASE_SERIES_NAME>%"},
-	{pfc::guid_null,"DISCOGS_SERIES_NUMBER", false, false, false, false, false, "%<RELEASE_SERIES_NUMBER>%"},
+	{pfc::guid_null,"DISCOGS_RELEASE_DAY", true, false, false, false, false, "%RELEASE_DAY%"},
+	{pfc::guid_null,"DISCOGS_SERIES", true, false, false, false, false, "%<RELEASE_SERIES_NAME>%"},
+	{pfc::guid_null,"DISCOGS_SERIES_NUMBER", true, false, false, false, false, "%<RELEASE_SERIES_NUMBER>%"},
 	{pfc::guid_null,"DISCOGS_RATING", true, true, false, false, false, "%RELEASE_DISCOGS_AVG_RATING%"},
 	{pfc::guid_null,"DISCOGS_VOTES", true, true, false, false, false, "%RELEASE_DISCOGS_RATING_VOTES%"},
-	{pfc::guid_null,"DISCOGS_SUBMITTED_BY", false, false, false, false, false, "%RELEASE_DISCOGS_SUBMITTED_BY%"},
+	{pfc::guid_null,"DISCOGS_SUBMITTED_BY", true, false, false, false, false, "%RELEASE_DISCOGS_SUBMITTED_BY%"},
 	{pfc::guid_null,"DISCOGS_DATE_ADDED", false, false, false, false, false, "%RELEASE_DISCOGS_DATE_ADDED%"},
 	{pfc::guid_null,"DISCOGS_DATE_CHANGED", false, false, false, false, false, "%RELEASE_DISCOGS_DATE_CHANGED%"},
-	{pfc::guid_null,"DISCOGS_MEMBERS_HAVE", false, false, false, false, false, "%RELEASE_DISCOGS_USERS_WANT%"},
-	{pfc::guid_null,"DISCOGS_MEMBERS_WANT", false, false, false, false, false, "%RELEASE_DISCOGS_USERS_HAVE%"},
-	{pfc::guid_null,"DISCOGS_ARTISTS_ALIASES", false, false, false, false, false, "%<<ARTISTS_ALIASES>>%"},
-	{pfc::guid_null,"DISCOGS_ARTISTS_INGROUPS", false, false, false, false, false, "%<<ARTISTS_GROUPS>>%"},
-	{pfc::guid_null,"DISCOGS_ARTISTS_ALL_NAME_VARIATIONS", false, false, false, false, false, "%<<ARTISTS_ALL_NAME_VARIATIONS>>%"},
-	{pfc::guid_null,"DISCOGS_ARTISTS_MEMBERS", false, false, false, false, false, "%<<ARTISTS_MEMBERS>>%"},
-	{pfc::guid_null,"DISCOGS_ARTISTS_URLS", false, false, false, false, false, "%<<ARTISTS_URLS>>%"},
-	{pfc::guid_null,"DISCOGS_ARTIST_REALNAME", false, false, false, false, false, "%<ARTISTS_REAL_NAME>%"},
-	{pfc::guid_null,"DISCOGS_ARTIST_PROFILE", false, false, false, false, false, "%<ARTISTS_PROFILE>%"},
-	{pfc::guid_null,"DISCOGS_RELEASE_NOTES", false, false, false, false, false, "%RELEASE_NOTES%"},
-	{pfc::guid_null,"DISCOGS_RELEASE_CREDITS", false, false, false, false, false, "$zip($join(%<<RELEASE_CREDITS_ROLES>>%),' - ',$join(%<<RELEASE_CREDITS_ARTISTS_NAME>>%))"},
-	{pfc::guid_null,"DISCOGS_TRACK_CREDITS", false, false, false, false, false, "$zip($join(%<<TRACK_CREDITS_ROLES>>%),' - ',$join(%<<TRACK_CREDITS_ARTISTS_NAME>>%))"},
-	{pfc::guid_null,"DISCOGS_CREDIT_FEATURING", false, false, false, false, false, "$flatten($multi_if($any($multi_strcmp($sextend(%<<TRACK_CREDITS_SHORT_ROLES>>%,%<<RELEASE_CREDITS_SHORT_ROLES>>%),'Featuring')),$multi_if($put(aj,$sextend(%<<TRACK_CREDITS_ARTISTS_JOIN>>%,%<<RELEASE_CREDITS_ARTISTS_JOIN>>%)),$joinnames($put(an,$sextend(%<<TRACK_CREDITS_ARTISTS_NAME>>%,%<<RELEASE_CREDITS_ARTISTS_NAME>>%)),$get(aj)),$get(an)),))"},
-	{pfc::guid_null,"DISCOGS_CREDIT_VOCALS", false, false, false, false, false, "$flatten($multi_if($any($multi_strcmp($sextend(%<<TRACK_CREDITS_SHORT_ROLES>>%,%<<RELEASE_CREDITS_SHORT_ROLES>>%),'Vocals')),$multi_if($put(aj,$sextend(%<<TRACK_CREDITS_ARTISTS_JOIN>>%,%<<RELEASE_CREDITS_ARTISTS_JOIN>>%)),$joinnames($put(an,$sextend(%<<TRACK_CREDITS_ARTISTS_NAME>>%,%<<RELEASE_CREDITS_ARTISTS_NAME>>%)),$get(aj)),$get(an)),))"},
-	{pfc::guid_null,"DISCOGS_CREDIT_REMIXED_BY", false, false, false, false, false, "$flatten($multi_if($any($multi_strcmp($sextend(%<<TRACK_CREDITS_SHORT_ROLES>>%,%<<RELEASE_CREDITS_SHORT_ROLES>>%),'Remix')),$multi_if($put(aj,$sextend(%<<TRACK_CREDITS_ARTISTS_JOIN>>%,%<<RELEASE_CREDITS_ARTISTS_JOIN>>%)),$joinnames($put(an,$sextend(%<<TRACK_CREDITS_ARTISTS_NAME>>%,%<<RELEASE_CREDITS_ARTISTS_NAME>>%)),$get(aj)),$get(an)),))"},
+	{pfc::guid_null,"DISCOGS_MEMBERS_HAVE", true, true, false, false, false, "%RELEASE_DISCOGS_USERS_HAVE%"},
+	{pfc::guid_null,"DISCOGS_MEMBERS_WANT", true, true, false, false, false, "%RELEASE_DISCOGS_USERS_WANT%"},
+	{pfc::guid_null,"DISCOGS_ARTISTS_ALIASES", true, false, false, false, false, "%<<ARTISTS_ALIASES>>%"},
+	{pfc::guid_null,"DISCOGS_ARTISTS_INGROUPS", true, false, false, false, false, "%<<ARTISTS_GROUPS>>%"},
+	{pfc::guid_null,"DISCOGS_ARTISTS_ALL_NAME_VARIATIONS", true, false, false, false, false, "%<<ARTISTS_ALL_NAME_VARIATIONS>>%"},
+	{pfc::guid_null,"DISCOGS_ARTISTS_MEMBERS", true, false, false, false, false, "%<<ARTISTS_MEMBERS>>%"},
+	{pfc::guid_null,"DISCOGS_ARTISTS_URLS", true, false, false, false, false, "%<<ARTISTS_URLS>>%"},
+	{pfc::guid_null,"DISCOGS_ARTIST_REALNAME", true, false, false, false, false, "%<ARTISTS_REAL_NAME>%"},
+	{pfc::guid_null,"DISCOGS_ARTIST_PROFILE", true, false, false, false, false, "%<ARTISTS_PROFILE>%"},
+	{pfc::guid_null,"DISCOGS_RELEASE_NOTES", true, false, false, false, false, "%RELEASE_NOTES%"},
+	{pfc::guid_null,"DISCOGS_RELEASE_CREDITS", true, false, false, false, false, "$zip($join(%<<RELEASE_CREDITS_ROLES>>%),' - ',$join(%<<RELEASE_CREDITS_ARTISTS_NAME>>%))"},
+	{pfc::guid_null,"DISCOGS_TRACK_CREDITS", true, false, false, false, false, "$zip($join(%<<TRACK_CREDITS_ROLES>>%),' - ',$join(%<<TRACK_CREDITS_ARTISTS_NAME>>%))"},
+	{pfc::guid_null,"DISCOGS_CREDIT_FEATURING", true, false, false, false, false, "$flatten($multi_if($any($multi_strcmp($sextend(%<<TRACK_CREDITS_SHORT_ROLES>>%,%<<RELEASE_CREDITS_SHORT_ROLES>>%),'Featuring')),$multi_if($put(aj,$sextend(%<<TRACK_CREDITS_ARTISTS_JOIN>>%,%<<RELEASE_CREDITS_ARTISTS_JOIN>>%)),$joinnames($put(an,$sextend(%<<TRACK_CREDITS_ARTISTS_NAME>>%,%<<RELEASE_CREDITS_ARTISTS_NAME>>%)),$get(aj)),$get(an)),))"},
+	{pfc::guid_null,"DISCOGS_CREDIT_VOCALS", true, false, false, false, false, "$flatten($multi_if($any($multi_strcmp($sextend(%<<TRACK_CREDITS_SHORT_ROLES>>%,%<<RELEASE_CREDITS_SHORT_ROLES>>%),'Vocals')),$multi_if($put(aj,$sextend(%<<TRACK_CREDITS_ARTISTS_JOIN>>%,%<<RELEASE_CREDITS_ARTISTS_JOIN>>%)),$joinnames($put(an,$sextend(%<<TRACK_CREDITS_ARTISTS_NAME>>%,%<<RELEASE_CREDITS_ARTISTS_NAME>>%)),$get(aj)),$get(an)),))"},
+	{pfc::guid_null,"DISCOGS_CREDIT_REMIXED_BY", true, false, false, false, false, "$flatten($multi_if($any($multi_strcmp($sextend(%<<TRACK_CREDITS_SHORT_ROLES>>%,%<<RELEASE_CREDITS_SHORT_ROLES>>%),'Remix')),$multi_if($put(aj,$sextend(%<<TRACK_CREDITS_ARTISTS_JOIN>>%,%<<RELEASE_CREDITS_ARTISTS_JOIN>>%)),$joinnames($put(an,$sextend(%<<TRACK_CREDITS_ARTISTS_NAME>>%,%<<RELEASE_CREDITS_ARTISTS_NAME>>%)),$get(aj)),$get(an)),))"},
 	{pfc::guid_null,"DISCOGS_ARTISTS", false, false, false, false, false, "%<ARTISTS_NAME>%"},
 	{pfc::guid_null,"DISCOGS_ALBUM_ARTISTS", false, false, false, false, false, "%<RELEASE_ARTISTS_NAME>%"},
-	{pfc::guid_null,"DISCOGS_ARTIST_NAME_VARIATIONS", false, false, false, false, false, "%<ARTISTS_NAME_VARIATION>%"},
-	{pfc::guid_null,"DISCOGS_TRACK_HEADING", false, false, false, false, false, "%TRACK_HEADING%"},
+	{pfc::guid_null,"DISCOGS_ARTIST_NAME_VARIATIONS", true, false, false, false, false, "%<ARTISTS_NAME_VARIATION>%"},
+	{pfc::guid_null,"DISCOGS_TRACK_HEADING", true, false, false, false, false, "%TRACK_HEADING%"},
 	{pfc::guid_null,"DISCOGS_INDEX_TRACK_TITLE", false, false, false, false, false, "%TRACK_INDEXTRACK_TITLE%"},
 	{pfc::guid_null,"DISCOGS_SUB_TRACK_TITLE", false, false, false, false, false, "%TRACK_SUBTRACK_TITLE%"},
 	{pfc::guid_null,"DISCOGS_TRACK_DURATION", false, false, false, false, false, "%TRACK_DISCOGS_DURATION_RAW%"},
-	{pfc::guid_null,"VINYLTRACK", false, false, false, false, false, "$multi_if($multi_or($multi_strstr($put(fmt,%<RELEASE_FORMATS_NAME>%),'Vinyl'),$multi_strstr($get(fmt),'Acetate')),%TRACK_DISCOGS_TRACK_NUMBER%,)"},
+	{pfc::guid_null,"VINYLTRACK", true, false, false, false, false, "$multi_if($multi_or($multi_strstr($put(fmt,%<RELEASE_FORMATS_NAME>%),'Vinyl'),$multi_strstr($get(fmt),'Acetate')),%TRACK_DISCOGS_TRACK_NUMBER%,)"},
 };
 
 static tag_mapping_entry ID3_FrameDefs_MS[] =
@@ -246,6 +247,15 @@ void init_tag_mappings() {
 		init_with_default_tag_mappings();
 	}
 	else {
+
+		// MoR build: older versions wrote the want count into MEMBERS_HAVE and the have count into
+		// MEMBERS_WANT; repair saved setups that still hold that exact default text
+		for (size_t i = 0; i < cfg_tag_mappings.get_count(); i++) {
+			auto& e = cfg_tag_mappings[i];
+			const pfc::string8 script(e.formatting_script);
+			if (STR_EQUAL(e.tag_name, "DISCOGS_MEMBERS_HAVE") && STR_EQUAL(script, "%RELEASE_DISCOGS_USERS_WANT%")) e.formatting_script = "%RELEASE_DISCOGS_USERS_HAVE%";
+			else if (STR_EQUAL(e.tag_name, "DISCOGS_MEMBERS_WANT") && STR_EQUAL(script, "%RELEASE_DISCOGS_USERS_HAVE%")) e.formatting_script = "%RELEASE_DISCOGS_USERS_WANT%";
+		}
 
 		for (size_t i = 0; i < cfg_tag_mappings.get_count(); i++) {
 

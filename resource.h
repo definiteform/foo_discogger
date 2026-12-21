@@ -189,6 +189,7 @@
 #define IDC_STATIC_CFG_TEXTBOX_GROUP    1096
 #define IDC_GRP_STATIC_CFG_OTHER        1097
 #define IDC_STATIC_CFG_HIST_SIZE        1098
+#define IDC_STATIC_CFG_HIST_SIZE2       1009 // MoR build: used by foo_discogger.rc, never added
 #define IDC_EDIT_FILTER                 1099
 #define IDC_EDIT_FIND_ARTIST_PROFILE    1100
 #define IDC_CHK_MOVE_THE_AT_BEGINNING   1102

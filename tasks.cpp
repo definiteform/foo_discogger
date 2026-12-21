@@ -8,8 +8,14 @@
 #include "configuration_dialog.h"
 #include "crc.h"
 #include "tasks.h"
+#include <fstream> // MoR build: save_collection_task
+#include <ctime>
+#include <atomic>
+#include <memory>
 
 void foo_discogs_threaded_process_callback::run(threaded_process_status &p_status, abort_callback &p_abort) {
+	if (!before_run(p_abort)) return; // MoR build: locked tasks (reconstructed)
+	struct run_end { foo_discogs_threaded_process_callback* t; ~run_end() { t->after_run(); } } end_guard{ this };
 	try {
 		safe_run(p_status, p_abort);
 	}
@@ -24,7 +30,8 @@ void foo_discogs_threaded_process_callback::run(threaded_process_status &p_statu
 }
 
 void foo_discogs_threaded_process_callback::on_done(HWND p_wnd, bool p_was_aborted) {
-	if (p_was_aborted) {
+	struct done_end { foo_discogs_threaded_process_callback* t; ~done_end() { t->after_done(); } } end_guard{ this };
+	if (p_was_aborted || superseded()) { // MoR build: a superseded locked task ends like an aborted one
 		on_abort(p_wnd);
 	}
 	else {
@@ -879,9 +886,9 @@ void get_artist_process_callback::safe_run(threaded_process_status &p_status, ab
 		}
 	}
 
-	bool bsimple_list_sel = (m_cupdsrc == updRelSrc::ArtistProfile) && !bload_releases && !m_cupdsrc.oninit;
+	bool bsimple_list_sel = (m_cupdsrc == updRelSrc::ArtistProfile) && !m_bload_releases && !m_cupdsrc.oninit;
 
-	m_artist = discogs_interface->get_artist(m_artist_id, bload_releases, p_status, p_abort,
+	m_artist = discogs_interface->get_artist(m_artist_id, m_bload_releases, /* MoR build: half-renamed */ p_status, p_abort,
 		false, false, m_cupdsrc != updRelSrc::ArtistProfile, bsimple_list_sel);
 
 
@@ -1857,26 +1864,32 @@ void test_oauth_process_callback::start(HWND parent) {
 }
 
 void test_oauth_process_callback::safe_run(threaded_process_status &p_status, abort_callback &p_abort) {
-	if (test_token.get_length() && test_token_secret.get_length()) {
-		p_status.set_item("Testing OAuth identity...");
+	// MoR build: a personal access token (no secret) is enough; an empty Token is an
+	// error that ends the test as failed, not with a "signed in" message
+	if (test_token.get_length()) {
+		p_status.set_item("Asking Discogs who this token belongs to...");
 		discogs_interface->fetcher->test_oauth(test_token, test_token_secret, p_abort);
 	}
 	else {
-		add_error("Error: You must generate OAuth tokens first.");
+		foo_discogs_exception ex;
+		ex << "Paste your Discogs personal token into Token first.";
+		add_error(ex, true);
 	}
 }
 
 void test_oauth_process_callback::on_success(HWND p_wnd) {
 	//not checking dlg (m_hWnd is the process HWND parent)
 	CConfigurationDialog* dlg = g_discogs->configuration_dialog;
-	dlg->show_oauth_msg("OAuth is working!", false);
-	::SetFocus(g_discogs->configuration_dialog->m_hWnd);
+	if (!dlg) return; // Preferences closed while the test ran
+	dlg->show_oauth_msg("Signed in: Discogs accepts this token.", false);
+	::SetFocus(dlg->m_hWnd);
 }
 
 void test_oauth_process_callback::on_error(HWND p_wnd) {
 	CConfigurationDialog* dlg = g_discogs->configuration_dialog;
-	dlg->show_oauth_msg("OAuth failed.", true);
-	::SetFocus(g_discogs->configuration_dialog->m_hWnd);
+	if (!dlg) return; // Preferences closed while the test ran
+	dlg->show_oauth_msg("Discogs did not accept this token: copy it again, all of it.", true);
+	::SetFocus(dlg->m_hWnd);
 }
 
 
@@ -1923,4 +1936,226 @@ void generate_oauth_process_callback::on_success(HWND p_wnd) {
 		token = nullptr;
 	}
 
+}
+
+// ---------------------------------------------------------------- MoR build: save_collection_task
+
+pfc::string8 save_collection_task::data_path() {
+	pfc::string8 p = core_api::pathInProfile(OC_NAME);
+	extract_native_path(p, p);
+	p << "\\mor-collection.json";
+	return p;
+}
+
+pfc::string8 save_collection_task::status_path() {
+	pfc::string8 p = core_api::pathInProfile(OC_NAME);
+	extract_native_path(p, p);
+	p << "\\mor-collection-status.json";
+	return p;
+}
+
+static std::string mor_now_utc() {
+	char buf[32] = "";
+	time_t t = time(nullptr);
+	struct tm g;
+	if (!gmtime_s(&g, &t)) strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &g);
+	return buf;
+}
+
+// write through a temporary file, so a reader never sees half a file
+static void mor_write_file(const pfc::string8& native_path, const char* text) {
+	std::filesystem::path p = std::filesystem::u8path(native_path.c_str());
+	std::error_code ec;
+	std::filesystem::create_directories(p.parent_path(), ec);
+	std::filesystem::path tmp = p;
+	tmp += L"." + std::to_wstring(GetCurrentThreadId()) + L".tmp"; // one per writer
+	{
+		std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
+		if (!o) throw foo_discogs_exception("Could not write the collection file.");
+		o << text;
+		o.close();
+		if (!o) { std::filesystem::remove(tmp, ec); throw foo_discogs_exception("Could not write the whole collection file (is the disk full?)."); }
+	}
+	// a reader may have the file open for a moment: try a few times
+	for (int i = 0; i < 10; i++) {
+		ec.clear();
+		std::filesystem::rename(tmp, p, ec);
+		if (!ec) return;
+		Sleep(150);
+	}
+	std::filesystem::remove(tmp, ec);
+	throw foo_discogs_exception("Could not save the collection file.");
+}
+
+static void mor_write_status(bool ok, const char* user, const char* error, size_t collection, size_t wants) {
+	json_t* s = json_object();
+	json_object_set_new(s, "ok", json_boolean(ok));
+	json_object_set_new(s, "at", json_string(mor_now_utc().c_str()));
+	if (user && *user) json_object_set_new(s, "user", json_string(user));
+	if (error && *error) json_object_set_new(s, "error", json_string(error));
+	if (ok) { json_object_set_new(s, "collection", json_integer(collection)); json_object_set_new(s, "wants", json_integer(wants)); }
+	char* text = json_dumps(s, JSON_INDENT(1));
+	json_decref(s);
+	try { mor_write_file(save_collection_task::status_path(), text ? text : "{}"); } catch (...) {}
+	free(text);
+}
+
+// one collection or wantlist entry, with what a skin needs to show it without the files
+static json_t* mor_entry(json_t* item) {
+	json_t* out = json_object();
+	auto copy_str = [&](json_t* from, const char* key, const char* as) {
+		json_t* v = json_object_get(from, key);
+		if (json_is_string(v) && *json_string_value(v)) json_object_set_new(out, as, json_string(json_string_value(v)));
+	};
+	auto copy_int = [&](json_t* from, const char* key, const char* as) {
+		json_t* v = json_object_get(from, key);
+		if (json_is_integer(v)) json_object_set_new(out, as, json_integer(json_integer_value(v)));
+	};
+	copy_int(item, "id", "id");
+	copy_int(item, "instance_id", "instance");
+	copy_int(item, "folder_id", "folder");
+	copy_int(item, "rating", "rating");
+	copy_str(item, "date_added", "added");
+	copy_str(item, "notes", "notes"); // wantlist notes (collection notes are fields, left out)
+	json_t* bi = json_object_get(item, "basic_information");
+	if (json_is_object(bi)) {
+		copy_int(bi, "master_id", "master");
+		copy_str(bi, "title", "title");
+		copy_int(bi, "year", "year");
+		copy_str(bi, "thumb", "thumb");
+		std::string artist;
+		json_t* arts = json_object_get(bi, "artists");
+		const size_t na = json_is_array(arts) ? json_array_size(arts) : 0;
+		for (size_t i = 0; i < na; i++) {
+			json_t* a = json_array_get(arts, i);
+			const char* n = json_string_value(json_object_get(a, "anv"));
+			if (!n || !*n) n = json_string_value(json_object_get(a, "name"));
+			if (n) artist += n;
+			if (i + 1 < na) {
+				const char* j = json_string_value(json_object_get(a, "join"));
+				if (!j || !*j || !strcmp(j, ",")) artist += ", ";
+				else { artist += " "; artist += j; artist += " "; }
+			}
+		}
+		if (artist.size()) json_object_set_new(out, "artist", json_string(artist.c_str()));
+		json_t* labels = json_object_get(bi, "labels");
+		if (json_is_array(labels) && json_array_size(labels)) {
+			json_t* l = json_array_get(labels, 0);
+			copy_str(l, "name", "label");
+			copy_str(l, "catno", "catno");
+			copy_int(l, "id", "label_id");
+		}
+		std::string fmt;
+		json_t* formats = json_object_get(bi, "formats");
+		for (size_t i = 0; json_is_array(formats) && i < json_array_size(formats); i++) {
+			json_t* f = json_array_get(formats, i);
+			const char* n = json_string_value(json_object_get(f, "name"));
+			if (n) { if (fmt.size()) fmt += " + "; fmt += n; }
+			json_t* d = json_object_get(f, "descriptions");
+			for (size_t k = 0; json_is_array(d) && k < json_array_size(d); k++) {
+				const char* s = json_string_value(json_array_get(d, k));
+				if (s) { fmt += ", "; fmt += s; }
+			}
+		}
+		if (fmt.size()) json_object_set_new(out, "format", json_string(fmt.c_str()));
+	}
+	return out;
+}
+
+void save_collection_task::start() {
+	threaded_process::g_run_modeless(
+		this,
+		m_quiet ? threaded_process::flag_silent
+			: threaded_process::flag_show_abort | threaded_process::flag_show_delayed | threaded_process::flag_show_item,
+		core_api::get_main_window(),
+		"Saving your Discogs collection and wantlist..."
+	);
+}
+
+// MoR build: one save at a time (the daily quiet save and the menu item may meet)
+static std::atomic<bool> s_mor_saving{ false };
+
+void save_collection_task::safe_run(threaded_process_status &p_status, abort_callback &p_abort) {
+	if (s_mor_saving.exchange(true)) {
+		log_msg("Collection and wantlist are already being saved");
+		return;
+	}
+	struct done { ~done() { s_mor_saving = false; } } release;
+	pfc::string8 user;
+	try {
+		if (!CONF.oauth_token.get_length()) {
+			throw foo_discogs_exception("Not signed in to Discogs: paste your personal token in Preferences, Tools, Tagging, Discogger, OAuth.");
+		}
+		user = discogs_interface->get_username(p_status, p_abort);
+		if (!user.get_length()) throw foo_discogs_exception("Discogs did not say whose token this is.");
+
+		struct json_free { void operator()(json_t* j) const { json_decref(j); } };
+		std::unique_ptr<json_t, json_free> top_owner(json_object()); // freed however this ends
+		json_t* top = top_owner.get();
+		json_object_set_new(top, "version", json_integer(1));
+		json_object_set_new(top, "user", json_string(user.get_ptr()));
+		json_object_set_new(top, "updated", json_string(mor_now_utc().c_str()));
+
+		// folder names
+		{
+			pfc::string8 url, json;
+			url << "https://api.discogs.com/users/" << user << "/collection/folders";
+			p_status.set_item("Loading your collection folders...");
+			discogs_interface->fetcher->fetch_html(url, "", json, p_abort);
+			JSONParser jp(json);
+			json_t* folders = json_object_get(jp.root, "folders");
+			json_t* out = json_array();
+			for (size_t i = 0; json_is_array(folders) && i < json_array_size(folders); i++) {
+				json_t* f = json_array_get(folders, i);
+				json_t* o = json_object();
+				json_object_set(o, "id", json_object_get(f, "id"));
+				json_object_set(o, "name", json_object_get(f, "name"));
+				json_array_append_new(out, o);
+			}
+			json_object_set_new(top, "folders", out);
+		}
+
+		// everything in the collection (folder 0 holds every folder), then the wantlist
+		size_t counts[2] = { 0, 0 };
+		const char* parts[2][3] = { { "/collection/folders/0/releases", "releases", "Loading your collection..." },
+									{ "/wants", "wants", "Loading your wantlist..." } };
+		for (int w = 0; w < 2; w++) {
+			pfc::string8 url;
+			url << "https://api.discogs.com/users/" << user << parts[w][0];
+			pfc::array_t<JSONParser_ptr> pages = discogs_interface->get_all_pages(url, w ? "" : "sort=added&sort_order=desc", p_abort, parts[w][2], p_status);
+			json_t* out = json_array();
+			for (size_t i = 0; i < pages.get_count(); i++) {
+				json_t* items = json_object_get(pages[i]->root, parts[w][1]);
+				for (size_t k = 0; json_is_array(items) && k < json_array_size(items); k++) {
+					json_array_append_new(out, mor_entry(json_array_get(items, k)));
+				}
+			}
+			counts[w] = json_array_size(out);
+			json_object_set_new(top, w ? "wants" : "collection", out);
+		}
+		p_abort.check();
+
+		char* text = json_dumps(top, JSON_INDENT(1));
+		top_owner.reset();
+		if (!text) throw foo_discogs_exception("Could not prepare the collection file.");
+		try { mor_write_file(data_path(), text); } catch (...) { free(text); throw; }
+		free(text);
+		mor_write_status(true, user.get_ptr(), nullptr, counts[0], counts[1]);
+		log_msg(PFC_string_formatter() << "Saved collection (" << counts[0] << ") and wantlist (" << counts[1] << ") for skins");
+	}
+	catch (foo_discogs_exception& e) {
+		mor_write_status(false, user.get_ptr(), e.what(), 0, 0);
+		if (!m_quiet) throw;
+	}
+	catch (exception_aborted&) {
+		mor_write_status(false, user.get_ptr(), "Stopped before it finished.", 0, 0);
+		throw;
+	}
+	catch (std::exception& e) {
+		mor_write_status(false, user.get_ptr(), e.what(), 0, 0);
+		if (!m_quiet) throw foo_discogs_exception(e.what());
+	}
+}
+
+void save_collection_task::on_success(HWND p_wnd) {
 }

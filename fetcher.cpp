@@ -4,7 +4,7 @@
 #include "exception.h"
 #include "utils.h"
 
-char USER_AGENT[] = "User-Agent: <<user agent>>";
+char USER_AGENT[] = "User-Agent: foo_discogger/MasterOfRecord-build (foobar2000 component)";
 
 const double RL_AVG_THRESHOLD = 0.5;
 const size_t RL_REMAINING_THRESHOLD = 30;
@@ -122,7 +122,18 @@ void Fetcher::fetch_url(const pfc::string8 &url, const pfc::string8 &params, pfc
 	}
 
 	//log: url and oauth status
-	log_msg(clean_url);
+	// MoR build: the console shows the address without the Discogs username (/users/…/)
+	{
+		pfc::string8 shown(clean_url);
+		const t_size at = shown.find_first("/users/");
+		if (at != pfc_infinite) {
+			const t_size from = at + 7;
+			t_size to = from;
+			while (to < shown.get_length() && shown[to] != '/' && shown[to] != '?') to++;
+			shown = pfc::string8(shown.get_ptr(), from) << "\xE2\x80\xA6" << (shown.get_ptr() + to);
+		}
+		log_msg(shown);
+	}
 	if (use_oauth) {
 		log_msg("Url OAuth enabled");
 	}
@@ -184,9 +195,20 @@ void Fetcher::fetch_url(const pfc::string8 &url, const pfc::string8 &params, pfc
 	try {
 		const http_request::ptr request = client->create_request("GET");
 
-		//OAuth header
+		//OAuth header (MoR build: or the personal access token)
 		if (use_oauth) {
-			request->add_header(oauth_sign_url_header(url, params));
+			pfc::string8 token;
+			if (personal_token_now(token)) {
+				// a personal token opens the whole account: it is only ever sent to Discogs' API
+				if (url.has_prefix("https://api.discogs.com/")) {
+					pfc::string8 auth_header;
+					auth_header << "Authorization: Discogs token=" << token;
+					request->add_header(auth_header);
+				}
+			}
+			else {
+				request->add_header(oauth_sign_url_header(url, params));
+			}
 		}
 
 		//Accept-Encoding header
@@ -351,10 +373,12 @@ void Fetcher::fetch_url(const pfc::string8 &url, const pfc::string8 &params, pfc
 		throw;
 	}
 	catch (foo_discogs_exception &e) {
-		char decoded[MAX_PATH];
-		urldecode2(decoded, clean_url);
+		// MoR build: sized to the address (a long address no longer overruns a fixed buffer)
+		pfc::array_t<char> decoded;
+		decoded.set_size(clean_url.get_length() + 1);
+		urldecode2(decoded.get_ptr(), clean_url);
 
-		e << "url: " << decoded;
+		e << "url: " << decoded.get_ptr();
 		pfc::string8 error_msg;
 		error_msg << "Exception handling: " << clean_url;
 		log_msg(error_msg);
@@ -530,9 +554,24 @@ void Fetcher::fetch_html_simple_log(const pfc::string8& url, const pfc::string8&
 
 void Fetcher::set_oauth(const pfc::string8 &token, const pfc::string8 &token_secret) {
 	consumer = new OAuth::Consumer(CONSUMER_KEY, CONSUMER_SECRET);
-	oauth_token = token;
-	oauth_token_secret = token_secret;
+	{
+		std::lock_guard<std::mutex> g(m_token_lock);
+		oauth_token = token;
+		oauth_token_secret = token_secret;
+	}
 	init_oauth();
+}
+
+// MoR build: a token being tested is kept for its own thread only, so a Test never
+// changes what other requests send, and can never put an old token back afterwards
+static thread_local const pfc::string8* t_test_token = nullptr;
+
+bool Fetcher::personal_token_now(pfc::string8& token) const {
+	if (t_test_token) { token = *t_test_token; return token.get_length() > 0; }
+	std::lock_guard<std::mutex> g(m_token_lock);
+	if (!is_personal_token(oauth_token, oauth_token_secret)) return false;
+	token = oauth_token;
+	return true;
 }
 
 void Fetcher::init_oauth() {
@@ -565,12 +604,28 @@ void Fetcher::update_oauth(const pfc::string8 &token, const pfc::string8 &token_
 	if (token == oauth_token && token_secret == oauth_token_secret) {
 		return;
 	}
-	oauth_token = token;
-	oauth_token_secret = token_secret;
+	{
+		std::lock_guard<std::mutex> g(m_token_lock);
+		oauth_token = token;
+		oauth_token_secret = token_secret;
+	}
 	init_oauth();
 }
 
 void Fetcher::test_oauth(const pfc::string8 &token, const pfc::string8 &token_secret, abort_callback &p_abort) {
+	if (is_personal_token(token, token_secret)) {
+		// MoR build: ask Discogs who this token belongs to, sending the token being tested
+		struct testing { testing(const pfc::string8& t) { t_test_token = &t; } ~testing() { t_test_token = nullptr; } } scope(token);
+		pfc::string8 html;
+		fetch_html("https://api.discogs.com/oauth/identity", "", html, p_abort, true);
+		// signed in only when Discogs names the account (not merely when nothing went wrong)
+		if (html.find_first("\"username\"") == pfc_infinite) {
+			foo_discogs_exception e;
+			e << "Discogs did not say whose token this is.";
+			throw e;
+		}
+		return;
+	}
 	OAuth::Consumer c = OAuth::Consumer(CONSUMER_KEY, CONSUMER_SECRET);
 	OAuth::Token at = OAuth::Token(token.get_ptr(), token_secret.get_ptr());
 	OAuth::Client oa = OAuth::Client(&c, &at);

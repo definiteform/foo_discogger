@@ -1,4 +1,9 @@
 #pragma once
+#include <set>
+#include <atomic>
+#include <typeinfo>
+#include <chrono>
+#include <condition_variable>
 #include "sqlite3.h"
 #include "db_fetcher.h"
 
@@ -33,6 +38,12 @@ protected:
 	// error callback. display errors if return true
 	virtual void on_error(HWND p_wnd) {}
 
+	// MoR build: hooks for locked tasks (reconstructed). Plain tasks do nothing here.
+	virtual bool before_run(abort_callback& p_abort) { return true; }  // false: skip the work
+	virtual void after_run() {}
+	virtual bool superseded() const { return false; }  // true: a newer task of the same kind took over
+	virtual void after_done() {}
+
 private:
 	void run(threaded_process_status &p_status, abort_callback &p_abort) override final;
 	void on_done(HWND p_wnd, bool p_was_aborted) override final;
@@ -58,6 +69,96 @@ public:
 
 	~foo_discogs_locked_threaded_process_callback() {
 		g_discogs->locked_operation--;
+	}
+};
+
+// MoR build: restored exactly as upstream had it until commit 0acb368 (2026-07-26),
+// which removed it while write_tags_task still derives from it.
+class foo_discogs_write_tag_locked_threaded_process_callback : public foo_discogs_threaded_process_callback
+{
+public:
+	foo_discogs_write_tag_locked_threaded_process_callback() {
+		if (g_discogs->write_tag_locked_operation) {
+			locked_task_exception e("Write tag peration locked");
+			throw e;
+		}
+		g_discogs->write_tag_locked_operation++;
+	}
+
+	~foo_discogs_write_tag_locked_threaded_process_callback() {
+		g_discogs->write_tag_locked_operation--;
+	}
+};
+
+// MoR build: RECONSTRUCTED. Upstream uses this class since 2026-07-26 but never
+// published it. Rebuilt from how the code uses it and from the fields it left in
+// foo_discogs.h (vlocked, locked_operation_rw_mutex, condition_variable,
+// locked_process_callback):
+//  - one lock per kind of task (search, tree filter, ...), so a task can start
+//    its follow-up task of another kind while it is still finishing;
+//  - it never refuses at construction: several callers create these tasks
+//    without catching locked_task_exception, so refusing there would crash;
+//  - a newer task of the same kind takes over: the older one is marked
+//    superseded and its result is dropped (it ends through on_abort);
+//  - the background work of two tasks of the same kind never overlaps: a task
+//    waits for the previous one's work to finish (or for the user to cancel).
+class foo_discogs_threaded_locked_process_callback : public foo_discogs_threaded_process_callback
+{
+public:
+	~foo_discogs_threaded_locked_process_callback() { unregister(); }
+
+protected:
+	bool before_run(abort_callback& p_abort) override {
+		std::unique_lock<std::mutex> lk(g_discogs->locked_operation_rw_mutex);
+		m_key = typeid(*this).name();
+		auto it = g_discogs->vlocked.find(m_key);
+		if (it != g_discogs->vlocked.end() && it->second && it->second != this) it->second->m_superseded = true;
+		g_discogs->vlocked[m_key] = this;
+		g_discogs->locked_process_callback = this;
+		m_registered = true;
+		// wait until no other task of this kind is doing its work
+		while (busy().count(m_key)) {
+			if (m_superseded || p_abort.is_aborting()) return false;
+			g_discogs->condition_variable.wait_for(lk, std::chrono::milliseconds(50));
+		}
+		if (m_superseded) return false;
+		busy().insert(m_key);
+		m_busy = true;
+		return true;
+	}
+
+	void after_run() override {
+		{
+			std::lock_guard<std::mutex> lk(g_discogs->locked_operation_rw_mutex);
+			if (m_busy) { busy().erase(m_key); m_busy = false; }
+		}
+		g_discogs->condition_variable.notify_all();
+	}
+
+	bool superseded() const override { return m_superseded; }
+
+	void after_done() override { unregister(); }
+
+private:
+	std::atomic<bool> m_superseded{ false };
+	std::string m_key;
+	bool m_registered = false;
+	bool m_busy = false;
+
+	static std::set<std::string>& busy() { static std::set<std::string> s; return s; }
+
+	void unregister() {
+		{
+			std::lock_guard<std::mutex> lk(g_discogs->locked_operation_rw_mutex);
+			if (m_busy) { busy().erase(m_key); m_busy = false; }
+			if (m_registered) {
+				auto it = g_discogs->vlocked.find(m_key);
+				if (it != g_discogs->vlocked.end() && it->second == this) g_discogs->vlocked.erase(it);
+				if (g_discogs->locked_process_callback == this) g_discogs->locked_process_callback = nullptr;
+				m_registered = false;
+			}
+		}
+		g_discogs->condition_variable.notify_all();
 	}
 };
 
@@ -189,7 +290,7 @@ public:
 	get_artist_process_callback(cupdRelSrc cupdsrc, const char *artist_id, const char* artist_name)
 			: m_cupdsrc(cupdsrc), m_artist_id(artist_id), m_artist_name(artist_name) {
 		m_bload_releases = m_cupdsrc != updRelSrc::ArtistProfile && m_cupdsrc != updRelSrc::UndefFast;
-        		bload_releases |= m_cupdsrc.extended;
+        		m_bload_releases |= m_cupdsrc.extended; // MoR build: half-renamed upstream
 	}
 	void start(HWND parent);
 
@@ -469,6 +570,23 @@ private:
 	pfc::string8 code;
 	OAuth::Token *token;
 
+	void safe_run(threaded_process_status &p_status, abort_callback &p_abort) override;
+	void on_success(HWND p_wnd) override;
+};
+
+// MoR build: your Discogs collection (every folder) and wantlist, saved as one JSON file in
+// the profile (foo_discogger-cache\\mor-collection.json) for skins to read. The result of the
+// last attempt goes to mor-collection-status.json. Quiet runs show no window and no errors.
+class save_collection_task : public foo_discogs_threaded_process_callback
+{
+public:
+	save_collection_task(bool quiet) : m_quiet(quiet) {}
+	void start();
+	static pfc::string8 data_path();
+	static pfc::string8 status_path();
+
+private:
+	bool m_quiet;
 	void safe_run(threaded_process_status &p_status, abort_callback &p_abort) override;
 	void on_success(HWND p_wnd) override;
 };

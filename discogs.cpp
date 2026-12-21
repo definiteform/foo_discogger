@@ -764,6 +764,7 @@ Image_ptr Discogs::parseImage(json_t *element) {
 }
 
 void Discogs::parseImages(json_t *array, pfc::array_t<Image_ptr> &images) {
+	const size_t param_image_count = images.size(); // MoR build: RECONSTRUCTED, images already held on entry
 	pfc::array_t<Image_ptr> sec_images;
 	if (json_is_array(array)) {
 		for (size_t i = 0; i < json_array_size(array); i++) {
@@ -1704,8 +1705,8 @@ bool parseAllTrackPositions(pfc::array_t<ReleaseTrack_ptr>& intermediate_tracks,
 			disc->disc_number = atoi(parse_nfo.vol_preffix);
 
 			track->disc_track_number = atoi(parse_nfo.trk_postfix);
-			track->disc_track_side = parse_nfo.bformat_incl_sideb;
-			track->disc_track_in_side = atoi(parse_nfo.side_trk_postfix);
+			track->disc_track_two_sided = parse_nfo.bformat_incl_sideb; // MoR build: header names (tags DISC_TRACK_TWO_SIDED / DISC_TRACK_SIDE)
+			track->disc_track_side = atoi(parse_nfo.side_trk_postfix);
 
 				track->track_number = ctrack_number;
 
@@ -1716,8 +1717,8 @@ bool parseAllTrackPositions(pfc::array_t<ReleaseTrack_ptr>& intermediate_tracks,
 			else {
 
 			track->disc_track_number = cdisc_track_number;
-			track->disc_track_side = parse_nfo.bformat_incl_sideb;
-			track->disc_track_in_side = atoi(parse_nfo.side_trk_postfix);
+			track->disc_track_two_sided = parse_nfo.bformat_incl_sideb; // MoR build: header names (tags DISC_TRACK_TWO_SIDED / DISC_TRACK_SIDE)
+			track->disc_track_side = atoi(parse_nfo.side_trk_postfix);
 
 				track->track_number = ctrack_number;
 			}
@@ -1788,7 +1789,7 @@ bool parseAllTrackPositions(pfc::array_t<ReleaseTrack_ptr>& intermediate_tracks,
 					// +++
 
 					}
-				}
+				// MoR build: stray '}' removed here; it split the if / else-if / else chain
 				else {
 
 					if ((can_advance_continuous_subtracks)
@@ -1801,7 +1802,7 @@ bool parseAllTrackPositions(pfc::array_t<ReleaseTrack_ptr>& intermediate_tracks,
 						// +++
 					}
 				}
-			}
+			// MoR build: stray '}' removed here, so the merge branch pairs with precond 2 and discard with precond 1 (as before 2026-07-27)
 		} // end new track precond 2
 		else {
 

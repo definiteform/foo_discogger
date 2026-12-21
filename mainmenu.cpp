@@ -49,6 +49,10 @@ static const GUID guid_EditTagMappings =
 static const GUID guid_FindDeletedReleases =
 { 0xb9391ff5, 0x9c91, 0x4ff2, { 0x80, 0x1, 0xd, 0xaf, 0xdf, 0x97, 0x22, 0x36 } };
 // {4197518E-8CDF-49E9-BBFC-F96C8B216423}
+// MoR build
+static const GUID guid_SaveCollection = { 0xcbad38aa, 0xb78e, 0x426b, { 0xab, 0xb9, 0xbc, 0x0e, 0xd8, 0xf5, 0x0b, 0x7b } };
+static const GUID guid_SaveCollectionQuietly = { 0xb727de41, 0x58b0, 0x4954, { 0xaa, 0x0c, 0xfc, 0xef, 0xac, 0xd1, 0xde, 0x7d } };
+
 static const GUID guid_FindReleasesNotInCollection =
 { 0x4197518e, 0x8cdf, 0x49e9, { 0xbb, 0xfc, 0xf9, 0x6c, 0x8b, 0x21, 0x64, 0x23 } };
 
@@ -371,6 +375,8 @@ private:
 	{
 		FindDeletedReleases,
 		FindReleasesNotInCollect,
+		SaveCollection,        // MoR build
+		SaveCollectionQuietly, // MoR build: for skins, no window
 	};
 
 public:
@@ -379,7 +385,7 @@ public:
 	}
 
 	unsigned get_num_items() override {
-		return 2;
+		return 4;
 	}
 
 	void get_item_name(unsigned p_index, pfc::string_base& p_out) override {
@@ -389,6 +395,12 @@ public:
 			break;
 		case FindReleasesNotInCollect:
 			p_out = "Find releases not in collection...";
+			break;
+		case SaveCollection:
+			p_out = "Save collection and wantlist";
+			break;
+		case SaveCollectionQuietly:
+			p_out = "Save collection and wantlist quietly";
 			break;
 		}
 	}
@@ -429,6 +441,12 @@ public:
 			}
 		}
 		break;
+		case SaveCollection:
+		case SaveCollectionQuietly: {
+			service_ptr_t<save_collection_task> task = new service_impl_t<save_collection_task>(p_index == SaveCollectionQuietly);
+			task->start();
+		}
+		break;
 		}
 	}
 
@@ -449,6 +467,10 @@ public:
 		case FindReleasesNotInCollect:
 			p_displayflags = !g_discogs->locked_operation ? 0 : FLAG_GRAYED;
 			break;
+		case SaveCollection:
+		case SaveCollectionQuietly:
+			p_displayflags = 0;
+			break;
 		}
 		return true;
 	}
@@ -459,6 +481,10 @@ public:
 			return guid_FindDeletedReleases;
 		case FindReleasesNotInCollect:
 			return guid_FindReleasesNotInCollection;
+		case SaveCollection:
+			return guid_SaveCollection;
+		case SaveCollectionQuietly:
+			return guid_SaveCollectionQuietly;
 		}
 		return GUID_NULL;
 	}
@@ -470,6 +496,12 @@ public:
 			break;
 		case FindReleasesNotInCollect:
 			p_out = "Find Releases not in Collection...";
+			break;
+		case SaveCollection:
+			p_out = "Saves your Discogs collection and wantlist for skins to read";
+			break;
+		case SaveCollectionQuietly:
+			p_out = "The same, with no window and no error messages";
 			break;
 		}
 		return true;

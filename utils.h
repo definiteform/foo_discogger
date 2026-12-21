@@ -154,6 +154,7 @@ extern bool is_number(const std::string& s);
 extern bool replace_last_alpha_by_dot(std::string& s);
 
 extern size_t split(pfc::string8 str, pfc::string8 token, size_t index, std::vector<pfc::string8>& out);
+extern bool is_multivalue_meta(const pfc::string& field); // MoR build: restored, still used upstream
 
 extern bool sanitaze_track_title(pfc::string8& out);
 

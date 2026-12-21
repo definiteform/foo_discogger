@@ -17,6 +17,7 @@ const UINT WM_CUSTOM_VA_AS_MA_RESET = WM_USER + 101;
 
 
 class CFindReleaseDialog;
+class foo_discogs_threaded_locked_process_callback; // MoR build: defined in tasks.h (reconstructed)
 class CFindReleaseArtistDialog;
 class CTrackMatchingDialog;
 class CPreviewTagsDialog;

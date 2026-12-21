@@ -225,7 +225,7 @@ private:
 
 	std::function<bool()>stdf_conditioned_invalidation = [this]() {
 
-		return  is_wine_light_theme;
+		return  m_is_wine_light_theme; // MoR build: was is_wine_light_theme (typo)
 	};
 
 
@@ -535,6 +535,10 @@ private:
 			cewb_release_url.SetEnterOverride(nullptr);
 		}
 	}
+
+	// MoR build: RECONSTRUCTED. Registered for TVN_DELETEITEM upstream but never written.
+	// Tree items only hold an integer key (no allocation), so there is nothing to free.
+	LRESULT OnDeleteTreeItem(int, LPNMHDR, BOOL& bHandled) { bHandled = FALSE; return 0; }
 
 	void set_conditioned_invalidation()
 	{

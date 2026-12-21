@@ -1407,7 +1407,7 @@ bool CTrackMatchingDialog::context_menu_track_switch(HWND wnd, POINT point, bool
 			//
 
 			ClipboardHelper::OpenScope scope;
-			scope.Open(core_api::get_main_window(), true);
+			scope.Open(core_api::get_main_window()); // MoR build: this SDK's Open takes one argument
 			ClipboardHelper::SetString(out);
 			scope.Close();
 		}

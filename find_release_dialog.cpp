@@ -87,6 +87,20 @@ CFindReleaseDialog::CFindReleaseDialog(HWND p_parent, metadb_handle_list items, 
 
 }
 
+// MoR build: RECONSTRUCTED. Declared and mapped to WM_CONTEXTMENU, but the body was
+// removed on 2026-07-26; this is the last published body (artist list and release
+// tree keep their own menus, the rest of the dialog has none).
+LRESULT CFindReleaseDialog::OnContextMenu(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) {
+	HWND hwndCtrl = (HWND)wParam;
+	if (hwndCtrl != GetDlgItem(IDC_ARTIST_LIST) && hwndCtrl != GetDlgItem(IDC_RELEASE_TREE)) {
+		bHandled = TRUE;
+	}
+	else {
+		bHandled = FALSE;
+	}
+	return FALSE;
+}
+
 CFindReleaseDialog::~CFindReleaseDialog() {
 	if (g_discogs) {
 		awt_update_mod_flag(/*fromFlag*/false);
@@ -287,7 +301,7 @@ bool CFindReleaseDialog::ForwardVKReturn()
 
 bool OAuthCheck(const foo_conf& conf) {
 
-	if (!g_discogs->gave_oauth_warning && (!conf.oauth_token.get_length() || !conf.oauth_token_secret.get_length())) {
+	if (!g_discogs->gave_oauth_warning && !conf.oauth_token.get_length()) { // MoR build: a personal token needs no secret
 
 		g_discogs->gave_oauth_warning = true;
 
@@ -296,7 +310,7 @@ bool OAuthCheck(const foo_conf& conf) {
 		}
 
 		if (CConfigurationDialog* dlg = g_discogs->configuration_dialog) {
-			dlg->show_oauth_msg("Please configure OAuth.", true);
+			dlg->show_oauth_msg("Not signed in: paste your personal token, click Test, then OK.", true);
 			::SetFocus(dlg->m_hWnd);
 		}
 		return false;
@@ -391,7 +405,8 @@ bool CFindReleaseDialog::GetCustomQueryTF(pfc::string8& frm_custom_tf) {
 		//
 
 		try {
-			m_query_custom_fs->run_hook(m_items[0]->get_location(), &info, &hook, custom_tf, nullptr);
+			m_query_custom_script->run_hook( // MoR build: was m_query_custom_fs (renamed upstream)
+				m_items[0]->get_location(), &info, &hook, custom_tf, nullptr);
 		}
 		catch (...) {
 			pfc::string8 msg("Error running custom search query title-format: ");
@@ -629,6 +644,7 @@ LRESULT CFindReleaseDialog::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARA
 
 		if (bres) {
 
+			const bool test_no_artists_artist_in_title = false; // MoR build: author's test switch, never declared
 			if (b_is_various && !test_no_artists_artist_in_title && !cfg_on_init_query_custom_tf_enabled) {
 				if (m_qdm_search_query.at("artist=").first.size()) {
 
@@ -1174,7 +1190,7 @@ void CFindReleaseDialog::on_search_artist_done(const pfc::array_t<Artist_ptr>& p
 	//may spawn on list item selection
 
 	updRelSrc updrelsrc = updRelSrc::ArtistSearch;
-	debug_ok = false;
+	bool debug_ok = false; // MoR build: author's debug switch, never declared
 	if (debug_ok && m_query_mode & SearchMode::AT) {
 
 		updrelsrc = updRelSrc::ArtistSearchAT;

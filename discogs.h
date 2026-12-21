@@ -1085,6 +1085,9 @@ namespace Discogs
 		string_encoded_array get_videos() const {
 			return videos;
 		}
+		string_encoded_array get_query_major_formats_qty() const { // MoR build: getter missing upstream
+			return query_major_formats_qty;
+		}
 		string_encoded_array get_search_major_formats() const {
 			return search_major_formats;
 		}

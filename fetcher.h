@@ -3,6 +3,7 @@
 #include "exception.h"
 #include "liboauthcpp\liboauthcpp.h"
 #include <chrono>
+#include <mutex>
 
 #define CONSUMER_KEY "<<key>>"
 #define CONSUMER_SECRET "<<consumer_secret>>"
@@ -48,13 +49,13 @@ public:
 class http_401_exception : public http_exception
 {
 public:
-	http_401_exception() : http_exception(401, "Authorization Failed (401) [Is OAuth working?]") {}
+	http_401_exception() : http_exception(401, "Discogs did not accept the sign-in (401).\nIn Preferences, Tools, Tagging, Discogger, OAuth: paste your Discogs personal token and click Test.\n") {} // MoR build: plain words
 };
 
 class http_401_Search_exception : public http_exception
 {
 public:
-	http_401_Search_exception() : http_exception(401, "Authorization Failed (401) \n[Is the query syntax valid? Is OAuth working?]\n") {}
+	http_401_Search_exception() : http_exception(401, "Discogs did not accept the search (401): you are not signed in yet, or the token is wrong.\nIn Preferences, Tools, Tagging, Discogger, OAuth: paste your Discogs personal token and click Test.\n") {} // MoR build: plain words
 };
 
 class http_429_exception : public http_exception
@@ -151,6 +152,15 @@ public:
 	void init_oauth();
 	void update_oauth(const pfc::string8 &token, const pfc::string8 &token_secret);
 	void test_oauth(const pfc::string8 &token, const pfc::string8 &token_secret, abort_callback &p_abort);
+
+	// MoR build: the published source has no Discogs app key, so OAuth sign-in cannot
+	// work; a personal access token (Token filled in, Secret empty) is sent as-is instead
+	static bool is_personal_token(const pfc::string8& token, const pfc::string8& secret) { return token.get_length() && !secret.get_length(); }
+	bool personal_token() const { std::lock_guard<std::mutex> g(m_token_lock); return is_personal_token(oauth_token, oauth_token_secret); }
+	// MoR build: the personal token this request should send (a token being tested on this
+	// thread, else the stored one), copied under a lock; false when there is none
+	bool personal_token_now(pfc::string8& token) const;
+	mutable std::mutex m_token_lock;
 	pfc::string8 oauth_sign_url_header(const pfc::string8& url, const pfc::string8& params);
 	pfc::string8 get_oauth_authorize_url(abort_callback &p_abort);
 	OAuth::Token * generate_oauth(pfc::string8 &code, abort_callback &p_abort);
