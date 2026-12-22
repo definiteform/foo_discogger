@@ -1,5 +1,7 @@
 # Discogger Tagger
 
+> **This is a fork.** foo_discogger is by Da yuyu; the author's repository is [gitttt54/foo_discogger](https://github.com/gitttt54/foo_discogger). This fork adds sign-in with a Discogs personal access token, saving your collection and wantlist, corrected have/want counts and the pieces needed to build the published source. Those changes are offered back in [pull request 1](https://github.com/gitttt54/foo_discogger/pull/1). Please don't report problems with this build to the author.
+
 foo_discogger is a component for [foobar2000](http://www.foobar2000.org/) that allows you to tag your music with information pulled from the [Discogs](http://www.discogs.com) database. foo_discogger aims to expose all information from the Discogs database and to be highly customizable by allowing users to write tags based on formatting strings.
 
 ## Use Case
@@ -15,7 +17,11 @@ Therefore, this component is not greatly useful for tagging individual songs, an
 
 ## Download
 
-Get the component from [the releases page](https://github.com/ghDaYuYu/foo_discogger/releases).
+Get this build (64-bit foobar2000 2.x) from [the releases page](https://github.com/definiteform/foo_discogger/releases).
+
+## Signing in
+
+This build signs in with a personal access token: on [discogs.com, Settings, Developers](https://www.discogs.com/settings/developers), generate a token. In foobar2000, open foo_discogger's Configuration, OAuth tab, paste it into Token, leave Secret empty and press Test.
 
 ## OAuth and TLS 1.2
 
@@ -134,7 +140,13 @@ Note that the Discogs API also does caching of its own, so if you've recently mo
 
 Check out the age-old thread about foo_discogs on [hydrogenaudio forums](http://www.hydrogenaud.io/forums/index.php?showtopic=50523) for help or discussion with other users.
 
+## Licence
+
+foo_discogger is released under the GNU Lesser General Public License (LGPL), as stated in the component by its author. See [LICENSE.txt](LICENSE.txt).
+
 ## Development
+
+How to build this fork: [BUILDING.md](BUILDING.md).
 
 Bug or feature request? File it on the Issues tracker on GitHub.
 
